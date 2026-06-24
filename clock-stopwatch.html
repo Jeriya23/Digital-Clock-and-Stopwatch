@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Chrono — Digital Clock & Stopwatch</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --navy: #0a0e1a;
+    --midnight: #111827;
+    --violet: #7c3aed;
+    --violet-dim: #4c1d95;
+    --cyan: #06b6d4;
+    --cyan-dim: #0e7490;
+    --white: #f0f4ff;
+    --glass: rgba(255,255,255,0.05);
+    --glass-border: rgba(255,255,255,0.10);
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--navy);
+    color: var(--white);
+    font-family: 'Inter', sans-serif;
+    overflow: hidden;
+  }
+
+  /* ── STARFIELD CANVAS ── */
+  #stars {
+    position: fixed; inset: 0; z-index: 0;
+  }
+
+  /* ── NEBULA OVERLAY ── */
+  .nebula {
+    position: fixed; inset: 0; z-index: 1;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 30%, rgba(124,58,237,0.18) 0%, transparent 70%),
+      radial-gradient(ellipse 50% 60% at 80% 70%, rgba(6,182,212,0.14) 0%, transparent 70%),
+      radial-gradient(ellipse 40% 40% at 55% 10%, rgba(124,58,237,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* ── LAYOUT ── */
+  .app {
+    position: relative; z-index: 2;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding: 1.5rem;
+  }
+
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+    margin-bottom: 2rem;
+  }
+  header .eyebrow {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    opacity: 0.7;
+    margin-bottom: 0.3rem;
+  }
+  header h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.1rem;
+    font-weight: 400;
+    letter-spacing: 0.25em;
+    color: var(--white);
+    opacity: 0.5;
+  }
+
+  /* ── TAB NAV ── */
+  .tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+    background: rgba(255,255,255,0.04);
+    padding: 0.3rem;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+  }
+  .tab-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    background: none;
+    border: none;
+    color: rgba(240,244,255,0.4);
+    padding: 0.5rem 1.6rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .tab-btn.active {
+    background: linear-gradient(135deg, var(--violet), var(--cyan-dim));
+    color: var(--white);
+    box-shadow: 0 0 20px rgba(124,58,237,0.5);
+  }
+  .tab-btn:hover:not(.active) {
+    color: var(--white);
+    background: rgba(255,255,255,0.06);
+  }
+
+  /* ── PANEL ── */
+  .panel {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+  }
+  .panel.active { display: flex; }
+
+  /* ── CLOCK DISPLAY ── */
+  .clock-wrap {
+    position: relative;
+  }
+  .glow-ring {
+    position: absolute;
+    inset: -18px;
+    border-radius: 24px;
+    background: transparent;
+    border: 1.5px solid rgba(6,182,212,0.2);
+    box-shadow:
+      0 0 30px rgba(124,58,237,0.3),
+      0 0 60px rgba(6,182,212,0.1),
+      inset 0 0 30px rgba(124,58,237,0.05);
+    animation: pulse-ring 3s ease-in-out infinite;
+  }
+  @keyframes pulse-ring {
+    0%,100% { border-color: rgba(6,182,212,0.2); box-shadow: 0 0 30px rgba(124,58,237,0.3), 0 0 60px rgba(6,182,212,0.1), inset 0 0 30px rgba(124,58,237,0.05); }
+    50%      { border-color: rgba(124,58,237,0.4); box-shadow: 0 0 50px rgba(124,58,237,0.5), 0 0 90px rgba(6,182,212,0.15), inset 0 0 40px rgba(6,182,212,0.08); }
+  }
+
+  .glass-card {
+    background: var(--glass);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    padding: 2.5rem 3rem;
+    text-align: center;
+  }
+
+  .time-display {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(3.5rem, 10vw, 6.5rem);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    line-height: 1;
+    background: linear-gradient(135deg, #e0e7ff 0%, var(--cyan) 50%, #a78bfa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 20px rgba(6,182,212,0.4));
+    transition: filter 0.3s;
+  }
+
+  .date-display {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.3em;
+    color: rgba(240,244,255,0.35);
+    margin-top: 1rem;
+    text-transform: uppercase;
+  }
+
+  /* ── STOPWATCH ── */
+  .sw-display {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(3rem, 9vw, 6rem);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    background: linear-gradient(135deg, #f0f4ff 0%, #06b6d4 60%, #7c3aed 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 18px rgba(124,58,237,0.45));
+  }
+  .sw-display.running {
+    filter: drop-shadow(0 0 28px rgba(6,182,212,0.6));
+    animation: sw-glow 1s ease-in-out infinite alternate;
+  }
+  @keyframes sw-glow {
+    from { filter: drop-shadow(0 0 18px rgba(6,182,212,0.4)); }
+    to   { filter: drop-shadow(0 0 32px rgba(124,58,237,0.7)); }
+  }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display: flex;
+    gap: 1rem;
+  }
+  .btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    border: none;
+    border-radius: 999px;
+    padding: 0.75rem 2rem;
+    cursor: pointer;
+    transition: all 0.25s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0.08);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .btn:hover::after { opacity: 1; }
+  .btn:active { transform: scale(0.97); }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--violet), var(--cyan-dim));
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(124,58,237,0.4);
+  }
+  .btn-primary:hover { box-shadow: 0 4px 30px rgba(124,58,237,0.65); }
+
+  .btn-secondary {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid var(--glass-border);
+    color: rgba(240,244,255,0.7);
+  }
+  .btn-secondary:hover { border-color: rgba(255,255,255,0.2); color: #fff; }
+
+  .btn-accent {
+    background: linear-gradient(135deg, rgba(6,182,212,0.2), rgba(124,58,237,0.2));
+    border: 1px solid rgba(6,182,212,0.3);
+    color: var(--cyan);
+  }
+  .btn-accent:hover { border-color: var(--cyan); box-shadow: 0 0 16px rgba(6,182,212,0.3); }
+
+  /* ── LAPS ── */
+  .laps-wrap {
+    width: 100%;
+    max-width: 420px;
+    max-height: 160px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--violet) transparent;
+  }
+  .laps-wrap::-webkit-scrollbar { width: 3px; }
+  .laps-wrap::-webkit-scrollbar-thumb { background: var(--violet); border-radius: 3px; }
+
+  .lap-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.45rem 1rem;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem;
+    animation: lap-in 0.3s ease;
+  }
+  @keyframes lap-in {
+    from { opacity: 0; transform: translateY(-8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .lap-item .lap-num { color: rgba(240,244,255,0.3); letter-spacing: 0.1em; }
+  .lap-item .lap-time { color: var(--cyan); letter-spacing: 0.08em; }
+  .lap-item.fastest .lap-time { color: #4ade80; }
+  .lap-item.slowest .lap-time { color: #f87171; }
+
+  /* ── SECOND HAND INDICATOR ── */
+  .second-bar-wrap {
+    width: 100%;
+    max-width: 340px;
+    height: 3px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 0.5rem;
+  }
+  .second-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--violet), var(--cyan));
+    border-radius: 2px;
+    transition: width 0.9s linear;
+    box-shadow: 0 0 8px var(--cyan);
+  }
+
+  /* ── COLON BLINK ── */
+  .colon { animation: blink 1s step-end infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.15} }
+
+  @media (max-width: 500px) {
+    .glass-card { padding: 2rem 1.5rem; }
+    .btn { padding: 0.65rem 1.4rem; font-size: 0.55rem; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+<div class="nebula"></div>
+
+<div class="app">
+  <header>
+    <div class="eyebrow">Precision Time</div>
+    <h1>C H R O N O</h1>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab('clock')">Clock</button>
+    <button class="tab-btn" onclick="switchTab('stopwatch')">Stopwatch</button>
+  </nav>
+
+  <!-- CLOCK PANEL -->
+  <div class="panel active" id="panel-clock">
+    <div class="clock-wrap">
+      <div class="glow-ring"></div>
+      <div class="glass-card">
+        <div class="time-display" id="clock-time">00<span class="colon">:</span>00<span class="colon">:</span>00</div>
+        <div class="date-display" id="clock-date">—</div>
+      </div>
+    </div>
+    <div class="second-bar-wrap">
+      <div class="second-bar" id="second-bar" style="width:0%"></div>
+    </div>
+  </div>
+
+  <!-- STOPWATCH PANEL -->
+  <div class="panel" id="panel-stopwatch">
+    <div class="clock-wrap">
+      <div class="glow-ring"></div>
+      <div class="glass-card">
+        <div class="sw-display" id="sw-display">00<span>:</span>00<span>.</span>00</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn btn-primary" id="sw-start-btn" onclick="swStartStop()">Start</button>
+      <button class="btn btn-secondary" id="sw-lap-btn" onclick="swLap()" disabled>Lap</button>
+      <button class="btn btn-accent" onclick="swReset()">Reset</button>
+    </div>
+
+    <div class="laps-wrap glass-card" id="laps-list" style="padding:0; display:none;"></div>
+  </div>
+</div>
+
+<script>
+/* ── STARFIELD ── */
+(function(){
+  const canvas = document.getElementById('stars');
+  const ctx = canvas.getContext('2d');
+  let stars = [];
+
+  function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    stars = Array.from({length: 180}, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      r: Math.random() * 1.4 + 0.2,
+      a: Math.random(),
+      speed: Math.random() * 0.008 + 0.002,
+      phase: Math.random() * Math.PI * 2
+    }));
+  }
+
+  function draw(t){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    stars.forEach(s => {
+      const alpha = 0.3 + 0.5 * Math.sin(t * s.speed + s.phase);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(200,210,255,${alpha})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  requestAnimationFrame(draw);
+})();
+
+/* ── TAB SWITCH ── */
+function switchTab(tab){
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-'+tab).classList.add('active');
+  event.target.classList.add('active');
+}
+
+/* ── DIGITAL CLOCK ── */
+(function clockTick(){
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  function update(){
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2,'0');
+    const m = String(now.getMinutes()).padStart(2,'0');
+    const s = String(now.getSeconds()).padStart(2,'0');
+    document.getElementById('clock-time').innerHTML =
+      `${h}<span class="colon">:</span>${m}<span class="colon">:</span>${s}`;
+
+    const dateStr = `${days[now.getDay()]} · ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+    document.getElementById('clock-date').textContent = dateStr;
+
+    const pct = (now.getSeconds() / 60) * 100;
+    document.getElementById('second-bar').style.width = pct + '%';
+  }
+
+  update();
+  setInterval(update, 1000);
+})();
+
+/* ── STOPWATCH ── */
+let swRunning = false;
+let swStart = 0;
+let swElapsed = 0;
+let swRaf = null;
+let lapTimes = [];
+let lapStart = 0;
+
+function fmt(ms){
+  const total = Math.floor(ms);
+  const min = Math.floor(total / 60000);
+  const sec = Math.floor((total % 60000) / 1000);
+  const hun = Math.floor((total % 1000) / 10);
+  return `${String(min).padStart(2,'0')}<span>:</span>${String(sec).padStart(2,'0')}<span>.</span>${String(hun).padStart(2,'0')}`;
+}
+
+function swTick(){
+  const now = performance.now();
+  swElapsed = swElapsed + (now - swStart);
+  swStart = now;
+  document.getElementById('sw-display').innerHTML = fmt(swElapsed);
+  swRaf = requestAnimationFrame(swTick);
+}
+
+function swStartStop(){
+  const btn = document.getElementById('sw-start-btn');
+  const lapBtn = document.getElementById('sw-lap-btn');
+  const disp = document.getElementById('sw-display');
+
+  if(!swRunning){
+    swStart = performance.now();
+    swRunning = true;
+    btn.textContent = 'Pause';
+    btn.style.background = 'linear-gradient(135deg,#0e7490,#4c1d95)';
+    lapBtn.disabled = false;
+    disp.classList.add('running');
+    swTick();
+  } else {
+    cancelAnimationFrame(swRaf);
+    swRunning = false;
+    btn.textContent = 'Resume';
+    btn.style.background = '';
+    lapBtn.disabled = true;
+    disp.classList.remove('running');
+  }
+}
+
+function swLap(){
+  if(!swRunning) return;
+  const lapTime = swElapsed - lapStart;
+  lapStart = swElapsed;
+  lapTimes.push(lapTime);
+  renderLaps();
+}
+
+function swReset(){
+  cancelAnimationFrame(swRaf);
+  swRunning = false;
+  swElapsed = 0;
+  lapStart = 0;
+  lapTimes = [];
+  document.getElementById('sw-display').innerHTML = fmt(0);
+  document.getElementById('sw-display').classList.remove('running');
+  const btn = document.getElementById('sw-start-btn');
+  btn.textContent = 'Start';
+  btn.style.background = '';
+  document.getElementById('sw-lap-btn').disabled = true;
+  const list = document.getElementById('laps-list');
+  list.innerHTML = '';
+  list.style.display = 'none';
+}
+
+function fmtLap(ms){
+  const total = Math.floor(ms);
+  const min = Math.floor(total / 60000);
+  const sec = Math.floor((total % 60000) / 1000);
+  const hun = Math.floor((total % 1000) / 10);
+  return `${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}.${String(hun).padStart(2,'0')}`;
+}
+
+function renderLaps(){
+  const list = document.getElementById('laps-list');
+  list.style.display = 'block';
+  list.innerHTML = '';
+
+  const min = Math.min(...lapTimes);
+  const max = Math.max(...lapTimes);
+
+  [...lapTimes].reverse().forEach((t, ri) => {
+    const i = lapTimes.length - ri;
+    const div = document.createElement('div');
+    div.className = 'lap-item' + (t===min && lapTimes.length>1?' fastest':'') + (t===max && lapTimes.length>1?' slowest':'');
+    div.innerHTML = `<span class="lap-num">LAP ${String(i).padStart(2,'0')}</span><span class="lap-time">${fmtLap(t)}</span>`;
+    list.appendChild(div);
+  });
+}
+</script>
+</body>
+</html>
